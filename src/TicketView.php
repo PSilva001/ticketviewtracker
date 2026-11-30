@@ -17,7 +17,7 @@ class TicketView extends CommonGLPI
 
     public static function trackView(array $params): void
     {
-        if (isCommandLineInterface()) {
+        if (PHP_SAPI === 'cli') {
             return;
         }
 
@@ -68,9 +68,14 @@ class TicketView extends CommonGLPI
             return '';
         }
 
-        $count = countElementsInTable(self::TABLE, [
-            'tickets_id' => (int) $item->getID(),
-        ]);
+        global $DB;
+        $row = $DB->request([
+            'COUNT' => 'cpt',
+            'FROM'  => self::TABLE,
+            'WHERE' => ['tickets_id' => (int) $item->getID()],
+        ])->current();
+
+        $count = (int) ($row['cpt'] ?? 0);
 
         return self::createTabEntry('Views', $count);
     }
