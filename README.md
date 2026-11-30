@@ -27,3 +27,6 @@ GPLv3+
 **Pedro Silva** — ITSM & Platform Engineer  
 * GitHub: [PSilva001](https://github.com/PSilva001)  
 * LinkedIn: [pedromosilva01](https://www.linkedin.com/in/pedromosilva01/)
+
+  ![Ticket View Audit Log in GLPI 12](ticketviewtracker.png)
+  
