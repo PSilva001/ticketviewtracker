@@ -1,6 +1,6 @@
-# Ticket View Tracker for GLPI 11
+# Ticket View Tracker for GLPI 11 & 12
 
-Lightweight, zero-dependency audit plugin for **GLPI 11** that tracks who opened a ticket, when, and how many times — built for ITSM governance and CSIRT/security auditability without bloating the database.
+Lightweight, zero-dependency audit plugin for **GLPI 11 & 12** that tracks who opened a ticket, when, and how many times — built for ITSM governance and CSIRT/security auditability without bloating the database.
 
 ## Why this plugin exists
 Native GLPI logs record *modifications*, not *read access*. In environments handling sensitive requests or security incidents (CSIRT / GDPR), administrators need visibility into ticket access without installing heavy third-party suites.
