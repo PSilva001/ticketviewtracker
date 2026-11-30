@@ -40,7 +40,7 @@ function plugin_version_ticketviewtracker(): array
         'requirements' => [
             'glpi' => [
                 'min' => '11.0',
-                'max' => '11.99',
+                'max' => '12.99',
             ],
         ],
     ];
