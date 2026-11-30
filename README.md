@@ -22,3 +22,8 @@ Native GLPI logs record *modifications*, not *read access*. In environments hand
 
 ## License
 GPLv3+
+
+## Author
+**Pedro Silva** — ITSM & Platform Engineer  
+* GitHub: [PSilva001](https://github.com/PSilva001)  
+* LinkedIn: [pedromosilva01](https://www.linkedin.com/in/pedromosilva01/)
