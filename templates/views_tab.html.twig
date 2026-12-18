@@ -1,0 +1,52 @@
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h3 class="card-title mb-0">
+            {{ __('Ticket View History', 'ticketviewtracker') }}
+        </h3>
+        <span class="badge bg-secondary text-secondary-fg">
+            {{ views|length }} {{ _n('viewer', 'viewers', views|length, 'ticketviewtracker') }}
+        </span>
+    </div>
+
+    {% if views is empty %}
+        <div class="card-body">
+            <div class="alert alert-info mb-0">
+                {{ __('No views recorded yet for this ticket.', 'ticketviewtracker') }}
+            </div>
+        </div>
+    {% else %}
+        <div class="table-responsive">
+            <table class="table table-striped table-hover card-table mb-0">
+                <thead>
+                    <tr>
+                        <th>{{ __('User') }}</th>
+                        <th class="text-center">{{ __('Views', 'ticketviewtracker') }}</th>
+                        <th>{{ __('First seen', 'ticketviewtracker') }}</th>
+                        <th>{{ __('Last seen', 'ticketviewtracker') }}</th>
+                        <th>{{ __('Last IP', 'ticketviewtracker') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in views %}
+                        <tr>
+                            <td>
+                                <strong>{{ row.display_name }}</strong>
+                                {% if row.username %}
+                                    <span class="text-muted small">({{ row.username }})</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-center">
+                                <span class="badge bg-azure-lt">{{ row.view_count }}</span>
+                            </td>
+                            <td>{{ row.first_seen }}</td>
+                            <td>{{ row.last_seen }}</td>
+                            <td>
+                                <code>{{ row.last_ip ?: '—' }}</code>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</div>

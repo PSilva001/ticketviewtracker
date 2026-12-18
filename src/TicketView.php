@@ -3,53 +3,80 @@
 namespace GlpiPlugin\Ticketviewtracker;
 
 use CommonGLPI;
+use Glpi\Application\View\TemplateRenderer;
+use Html;
 use Session;
 use Ticket;
+use Toolbox;
 
 class TicketView extends CommonGLPI
 {
-    private const TABLE = 'glpi_plugin_ticketviewtracker_views';
-
-    public static function canViewTab(): bool
-    {
-        return Session::haveRight('config', UPDATE);
-    }
+    public const TABLE = 'glpi_plugin_ticketviewtracker_views';
 
     public static function trackView(array $params): void
     {
-        if (PHP_SAPI === 'cli') {
-            return;
-        }
-
-        $item = $params['item'] ?? null;
-        if (!($item instanceof Ticket) || $item->isNewItem()) {
-            return;
-        }
-
-        $users_id = (int) Session::getLoginUserID();
-        if ($users_id <= 0) {
-            return;
-        }
-
-        $tickets_id = (int) $item->getID();
-        $ip         = substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
-
         try {
+            if (!isset($params['item']) || !($params['item'] instanceof Ticket)) {
+                return;
+            }
+
+            $ticket   = $params['item'];
+            $items_id = (int) $ticket->getID();
+            // Em modo Impersonate, regista sempre o utilizador real (quem abriu o ticket)
+            $users_id = Session::isImpersonateActive()
+                ? (int) Session::getImpersonatorId()
+                : (int) Session::getLoginUserID();
+
+            if ($items_id <= 0 || $users_id <= 0) {
+                return;
+            }
+
+            $config          = Config::getConfig();
+            $debounceMinutes = max(1, (int) ($config['debounce_minutes'] ?? 5));
+            $debounceSeconds = $debounceMinutes * 60;
+            $now             = time();
+            $itemtype        = $ticket->getType();
+            $sessionKey      = "{$itemtype}:{$items_id}:{$users_id}";
+
+            $lastRecorded = (int) ($_SESSION['plugin_ticketviewtracker_debounce'][$sessionKey] ?? 0);
+            if ($lastRecorded > 0 && ($now - $lastRecorded) < $debounceSeconds) {
+                return;
+            }
+
             global $DB;
-            $ip_esc = $DB->escape($ip);
-            $table  = self::TABLE;
+
+            $entities_id  = (int) ($ticket->fields['entities_id'] ?? 0);
+            $ip           = Config::resolveClientIp();
+            $escapedIp    = $ip !== '' ? "'" . $DB->escape($ip) . "'" : 'NULL';
+            $escapedType  = $DB->escape($itemtype);
+            $table        = self::TABLE;
 
             $sql = "
-                INSERT INTO `{$table}` (`tickets_id`, `users_id`, `view_count`, `first_seen`, `last_seen`, `last_ip`)
-                VALUES ({$tickets_id}, {$users_id}, 1, NOW(), NOW(), '{$ip_esc}')
+                INSERT INTO `{$table}` (`itemtype`, `items_id`, `entities_id`, `users_id`, `view_count`, `first_seen`, `last_seen`, `last_ip`)
+                VALUES ('{$escapedType}', {$items_id}, {$entities_id}, {$users_id}, 1, NOW(), NOW(), {$escapedIp})
                 ON DUPLICATE KEY UPDATE
-                    `view_count` = IF(`last_seen` < (NOW() - INTERVAL 5 MINUTE), `view_count` + 1, `view_count`),
-                    `last_seen`  = NOW(),
-                    `last_ip`    = VALUES(`last_ip`)
+                    `entities_id` = VALUES(`entities_id`),
+                    `view_count`  = IF(`last_seen` < (NOW() - INTERVAL {$debounceMinutes} MINUTE), `view_count` + 1, `view_count`),
+                    `last_seen`   = NOW(),
+                    `last_ip`     = VALUES(`last_ip`)
             ";
+
             $DB->doQuery($sql);
+
+            // Marca debounce apenas após sucesso na BD e poda entradas antigas se o array crescer
+            $_SESSION['plugin_ticketviewtracker_debounce'][$sessionKey] = $now;
+            if (count($_SESSION['plugin_ticketviewtracker_debounce']) > 200) {
+                $cutoff = $now - $debounceSeconds;
+                $_SESSION['plugin_ticketviewtracker_debounce'] = array_filter(
+                    $_SESSION['plugin_ticketviewtracker_debounce'],
+                    static fn (int $ts): bool => $ts >= $cutoff
+                );
+            }
         } catch (\Throwable $e) {
-            // Fail-safe: never block ticket rendering on DB error
+            Toolbox::logInFile(
+                'php-errors',
+                sprintf('[ticketviewtracker] Failed to record view: %s', $e->getMessage())
+            );
         }
     }
 
@@ -57,32 +84,59 @@ class TicketView extends CommonGLPI
     {
         try {
             global $DB;
-            $DB->delete(self::TABLE, ['tickets_id' => (int) $ticket->getID()]);
+
+            $items_id = (int) $ticket->getID();
+            if ($items_id <= 0) {
+                return;
+            }
+
+            $DB->delete(self::TABLE, [
+                'itemtype' => $ticket->getType(),
+                'items_id' => $items_id,
+            ]);
         } catch (\Throwable $e) {
+            Toolbox::logInFile(
+                'php-errors',
+                sprintf('[ticketviewtracker] Failed to purge views for Ticket #%d: %s', (int) $ticket->getID(), $e->getMessage())
+            );
         }
     }
 
     public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0): string
     {
-        if (!($item instanceof Ticket) || $item->isNewItem() || !self::canViewTab()) {
+        if (!($item instanceof Ticket)) {
             return '';
         }
 
-        global $DB;
-        $row = $DB->request([
-            'COUNT' => 'cpt',
-            'FROM'  => self::TABLE,
-            'WHERE' => ['tickets_id' => (int) $item->getID()],
-        ])->current();
+        if (!Session::haveRight(Profile::RIGHTNAME, READ)) {
+            return '';
+        }
 
-        $count = (int) ($row['cpt'] ?? 0);
+        $entities_id = (int) ($item->fields['entities_id'] ?? 0);
+        if (!Session::haveAccessToEntity($entities_id)) {
+            return '';
+        }
 
-        return self::createTabEntry('Views', $count);
+        $count = countElementsInTable(self::TABLE, [
+            'itemtype' => $item->getType(),
+            'items_id' => (int) $item->getID(),
+        ]);
+
+        return self::createTabEntry(__('Views', 'ticketviewtracker'), $count);
     }
 
     public static function displayTabContentForItem(CommonGLPI $item, $tabnum = 1, $withtemplate = 0): bool
     {
-        if (!($item instanceof Ticket) || !self::canViewTab()) {
+        if (!($item instanceof Ticket)) {
+            return false;
+        }
+
+        if (!Session::haveRight(Profile::RIGHTNAME, READ)) {
+            return false;
+        }
+
+        $entities_id = (int) ($item->fields['entities_id'] ?? 0);
+        if (!Session::haveAccessToEntity($entities_id)) {
             return false;
         }
 
@@ -94,7 +148,7 @@ class TicketView extends CommonGLPI
                 self::TABLE . '.first_seen',
                 self::TABLE . '.last_seen',
                 self::TABLE . '.last_ip',
-                'glpi_users.name AS login',
+                'glpi_users.name AS username',
                 'glpi_users.firstname',
                 'glpi_users.realname',
             ],
@@ -108,49 +162,30 @@ class TicketView extends CommonGLPI
                 ],
             ],
             'WHERE' => [
-                self::TABLE . '.tickets_id' => (int) $item->getID(),
+                self::TABLE . '.itemtype' => $item->getType(),
+                self::TABLE . '.items_id' => (int) $item->getID(),
             ],
             'ORDER' => [
                 self::TABLE . '.last_seen DESC',
             ],
         ]);
 
-        echo '<div class="card">';
-        echo '<div class="card-header"><h3 class="card-title">Ticket View Audit Log</h3></div>';
-
-        if (count($iterator) === 0) {
-            echo '<div class="card-body text-muted">No views recorded yet.</div></div>';
-            return true;
-        }
-
-        echo '<div class="table-responsive">';
-        echo '<table class="table table-striped table-hover card-table">';
-        echo '<thead><tr>'
-           . '<th>User</th>'
-           . '<th>Login</th>'
-           . '<th class="text-end">Views</th>'
-           . '<th>First Seen</th>'
-           . '<th>Last Seen</th>'
-           . '<th>IP Address</th>'
-           . '</tr></thead><tbody>';
-
+        $views = [];
         foreach ($iterator as $row) {
-            $fullname = trim(($row['firstname'] ?? '') . ' ' . ($row['realname'] ?? ''));
-            if ($fullname === '') {
-                $fullname = $row['login'] ?? 'Unknown';
-            }
-
-            echo '<tr>'
-               . '<td>' . htmlspecialchars($fullname, ENT_QUOTES, 'UTF-8') . '</td>'
-               . '<td><code>' . htmlspecialchars((string) ($row['login'] ?? ''), ENT_QUOTES, 'UTF-8') . '</code></td>'
-               . '<td class="text-end"><strong>' . (int) $row['view_count'] . '</strong></td>'
-               . '<td>' . htmlspecialchars((string) $row['first_seen'], ENT_QUOTES, 'UTF-8') . '</td>'
-               . '<td>' . htmlspecialchars((string) $row['last_seen'], ENT_QUOTES, 'UTF-8') . '</td>'
-               . '<td><code>' . htmlspecialchars((string) ($row['last_ip'] ?? '-'), ENT_QUOTES, 'UTF-8') . '</code></td>'
-               . '</tr>';
+            $fullName = trim(($row['firstname'] ?? '') . ' ' . ($row['realname'] ?? ''));
+            $views[]  = [
+                'display_name' => $fullName !== '' ? $fullName : ($row['username'] ?: __('Unknown user', 'ticketviewtracker')),
+                'username'     => $row['username'] ?? '',
+                'view_count'   => (int) $row['view_count'],
+                'first_seen'   => Html::convDateTime($row['first_seen']),
+                'last_seen'    => Html::convDateTime($row['last_seen']),
+                'last_ip'      => $row['last_ip'] ?? '',
+            ];
         }
 
-        echo '</tbody></table></div></div>';
+        TemplateRenderer::getInstance()->display('@ticketviewtracker/views_tab.html.twig', [
+            'views' => $views,
+        ]);
 
         return true;
     }
