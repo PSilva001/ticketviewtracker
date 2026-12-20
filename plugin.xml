@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root>
+   <name>Ticket View Tracker</name>
+   <key>ticketviewtracker</key>
+   <state>stable</state>
+   <description>
+      <short>
+         <en>Tracks Web UI ticket views per user with view counts, timestamps, and IP addresses in GLPI 11.</en>
+      </short>
+      <long>
+         <en>Ticket View Tracker records which users open and view tickets in the GLPI 11 Web UI. It adds a dedicated "Views" tab on tickets (restricted to configuration administrators) displaying user login, view count with 5-minute debounce, first/last seen timestamps, and client IP address. For append-only audit trails, impersonator tracking, global CSV reports, and SIEM forwarding (NDJSON/Syslog), see Ticket View Tracker Pro.</en>
+      </long>
+   </description>
+   <homepage>https://github.com/PSilva001/ticketviewtracker</homepage>
+   <download>https://github.com/PSilva001/ticketviewtracker/releases</download>
+   <issues>https://github.com/PSilva001/ticketviewtracker/issues</issues>
+   <readme>https://github.com/PSilva001/ticketviewtracker/blob/main/README.md</readme>
+   <authors>
+      <author>Pedro Silva</author>
+   </authors>
+   <versions>
+      <version>
+         <num>1.0.0</num>
+         <compatibility>~11.0.0</compatibility>
+         <download_url>https://github.com/PSilva001/ticketviewtracker/releases/download/v1.0.0/ticketviewtracker-1.0.0.tar.bz2</download_url>
+      </version>
+   </versions>
+   <langs>
+      <lang>en_GB</lang>
+   </langs>
+   <license>GPLv3+</license>
+   <tags>
+      <en>
+         <tag>audit</tag>
+         <tag>ticket</tag>
+         <tag>security</tag>
+         <tag>views</tag>
+         <tag>tracking</tag>
+      </en>
+   </tags>
+</root>

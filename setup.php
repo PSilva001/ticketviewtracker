@@ -55,7 +55,7 @@ function plugin_version_ticketviewtracker(): array
         'requirements' => [
             'glpi' => [
                 'min' => '11.0',
-                'max' => '12.99',
+                'max' => '11.0.99',
             ],
             'php' => [
                 'min' => '8.2',
