@@ -45,6 +45,26 @@ This plugin stores user identifiers and client IP addresses, which constitute pe
 - Configure a retention period (`Setup > General > Ticket View Tracker`) aligned with your organization's data minimization policy.
 - Restrict the **Ticket View Audit Log** right strictly to authorized audit/security profiles.
 
+## Free vs. Pro
+
+Both editions share the same **GPLv3+** licensing, GLPI 11.0.x compatibility, zero-telemetry design, and Web UI read-access scope.
+
+| Capability | Free (this repo) | Pro |
+| :--- | :--- | :--- |
+| Per-ticket **Views** tab (`view_count`, `first_seen`, `last_seen`, `last_ip`) | Included | Included |
+| Granular profile right & impersonate-safe attribution | Included | Included |
+| Session debounce, trusted proxies & automated retention (`CronTask`) | Included | Included |
+| **Append-only audit trail** (every recorded view event preserved) | — | Included |
+| **Global audit reports & streaming CSV export** | — | Included |
+| **SIEM forwarding** (NDJSON over HTTP/S & Syslog, UTC timestamps) | — | Included |
+| **Offline Ed25519 license verification** (air-gap ready) | N/A | Included |
+| **Scoped email support & GLPI 11.0.x compatibility updates** | Community | Included |
+
+For enterprise compliance documentation and integration guides:
+- **Product & 14-Day Evaluation:** https://psilva001.github.io/ticketviewtrackerpro/
+- **Security & Compliance Brief (PDF):** https://psilva001.github.io/ticketviewtrackerpro/brief.html
+- **SIEM & Reverse Proxy Guide:** https://psilva001.github.io/ticketviewtrackerpro/siem.html
+
 ## License
 
 Licensed under the [GNU General Public License v3.0](LICENSE) or later.
