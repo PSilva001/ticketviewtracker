@@ -8,6 +8,7 @@ use Html;
 use Session;
 use Ticket;
 use Toolbox;
+use User;
 
 class TicketView extends CommonGLPI
 {
@@ -35,6 +36,7 @@ class TicketView extends CommonGLPI
             $debounceMinutes = max(1, (int) ($config['debounce_minutes'] ?? 5));
             $debounceSeconds = $debounceMinutes * 60;
             $now             = time();
+            $currentTime     = $_SESSION['glpi_currenttime'] ?? date('Y-m-d H:i:s');
             $itemtype        = $ticket->getType();
             $sessionKey      = "{$itemtype}:{$items_id}:{$users_id}";
 
@@ -45,23 +47,50 @@ class TicketView extends CommonGLPI
 
             global $DB;
 
-            $entities_id  = (int) ($ticket->fields['entities_id'] ?? 0);
-            $ip           = Config::resolveClientIp();
-            $escapedIp    = $ip !== '' ? "'" . $DB->escape($ip) . "'" : 'NULL';
-            $escapedType  = $DB->escape($itemtype);
-            $table        = self::TABLE;
+            $entities_id = (int) ($ticket->fields['entities_id'] ?? 0);
+            $ip          = Config::resolveClientIp();
+            $ipValue     = $ip !== '' ? $ip : null;
 
-            $sql = "
-                INSERT INTO `{$table}` (`itemtype`, `items_id`, `entities_id`, `users_id`, `view_count`, `first_seen`, `last_seen`, `last_ip`)
-                VALUES ('{$escapedType}', {$items_id}, {$entities_id}, {$users_id}, 1, NOW(), NOW(), {$escapedIp})
-                ON DUPLICATE KEY UPDATE
-                    `entities_id` = VALUES(`entities_id`),
-                    `view_count`  = IF(`last_seen` < (NOW() - INTERVAL {$debounceMinutes} MINUTE), `view_count` + 1, `view_count`),
-                    `last_seen`   = NOW(),
-                    `last_ip`     = VALUES(`last_ip`)
-            ";
+            $existing = $DB->request([
+                'SELECT' => ['id', 'view_count', 'last_seen'],
+                'FROM'   => self::TABLE,
+                'WHERE'  => [
+                    'itemtype' => $itemtype,
+                    'items_id' => $items_id,
+                    'users_id' => $users_id,
+                ],
+                'LIMIT'  => 1,
+            ])->current();
 
-            $DB->doQuery($sql);
+            if ($existing === null) {
+                $DB->insert(self::TABLE, [
+                    'itemtype'    => $itemtype,
+                    'items_id'    => $items_id,
+                    'entities_id' => $entities_id,
+                    'users_id'    => $users_id,
+                    'view_count'  => 1,
+                    'first_seen'  => $currentTime,
+                    'last_seen'   => $currentTime,
+                    'last_ip'     => $ipValue,
+                ]);
+            } else {
+                $lastSeenTs    = strtotime((string) $existing['last_seen']) ?: 0;
+                $currentTimeTs = strtotime($currentTime) ?: $now;
+                $newViewCount  = ($currentTimeTs - $lastSeenTs) >= $debounceSeconds
+                    ? ((int) $existing['view_count'] + 1)
+                    : (int) $existing['view_count'];
+
+                $DB->update(
+                    self::TABLE,
+                    [
+                        'entities_id' => $entities_id,
+                        'view_count'  => $newViewCount,
+                        'last_seen'   => $currentTime,
+                        'last_ip'     => $ipValue,
+                    ],
+                    ['id' => (int) $existing['id']]
+                );
+            }
 
             // Marca debounce apenas após sucesso na BD e poda entradas antigas se o array crescer
             $_SESSION['plugin_ticketviewtracker_debounce'][$sessionKey] = $now;
@@ -98,6 +127,27 @@ class TicketView extends CommonGLPI
             Toolbox::logInFile(
                 'php-errors',
                 sprintf('[ticketviewtracker] Failed to purge views for Ticket #%d: %s', (int) $ticket->getID(), $e->getMessage())
+            );
+        }
+    }
+
+    public static function purgeForUser(User $user): void
+    {
+        try {
+            global $DB;
+
+            $users_id = (int) $user->getID();
+            if ($users_id <= 0) {
+                return;
+            }
+
+            $DB->delete(self::TABLE, [
+                'users_id' => $users_id,
+            ]);
+        } catch (\Throwable $e) {
+            Toolbox::logInFile(
+                'php-errors',
+                sprintf('[ticketviewtracker] Failed to purge views for User #%d: %s', (int) $user->getID(), $e->getMessage())
             );
         }
     }

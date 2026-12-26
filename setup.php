@@ -6,7 +6,7 @@ use GlpiPlugin\Ticketviewtracker\TicketView;
 use GlpiPlugin\Ticketviewtracker\Config;
 use GlpiPlugin\Ticketviewtracker\Retention;
 
-define('PLUGIN_TICKETVIEWTRACKER_VERSION', '1.1.0');
+define('PLUGIN_TICKETVIEWTRACKER_VERSION', '1.1.1');
 
 function plugin_init_ticketviewtracker(): void
 {
@@ -41,6 +41,7 @@ function plugin_init_ticketviewtracker(): void
 
     $PLUGIN_HOOKS[Hooks::ITEM_PURGE]['ticketviewtracker'] = [
         Ticket::class => [TicketView::class, 'purgeForTicket'],
+        User::class   => [TicketView::class, 'purgeForUser'],
     ];
 }
 
