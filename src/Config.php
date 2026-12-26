@@ -143,16 +143,27 @@ class Config extends CommonGLPI
 
     private static function ipMatchesList(string $ip, array $list): bool
     {
+        $ipBin = @inet_pton($ip);
+
         foreach ($list as $entry) {
             $entry = trim($entry);
             if ($entry === '') {
                 continue;
             }
+            if (str_contains($entry, '/')) {
+                if (self::ipInCidr($ip, $entry)) {
+                    return true;
+                }
+                continue;
+            }
             if ($entry === $ip) {
                 return true;
             }
-            if (str_contains($entry, '/') && self::ipInCidr($ip, $entry)) {
-                return true;
+            if ($ipBin !== false) {
+                $entryBin = @inet_pton($entry);
+                if ($entryBin !== false && $entryBin === $ipBin) {
+                    return true;
+                }
             }
         }
 
